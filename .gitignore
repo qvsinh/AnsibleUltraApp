@@ -1,0 +1,16 @@
+*.retry
+*.log
+logs/
+/tmp/
+*.pyc
+__pycache__/
+.vault_pass
+*.swp
+*.swo
+*~
+.DS_Store
+collections/
+/inventory/production/
+/inventory/staging/
+host_vars/*/vault.yml
+group_vars/*/vault.yml

@@ -1,0 +1,14 @@
+---
+ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+
+dns_servers:
+  - 8.8.8.8
+  - 8.8.4.4
+
+timezone: "America/New_York"
+
+admin_users:
+  - username: admin
+    ssh_key: "ssh-rsa AAAAB3... your-key-here"

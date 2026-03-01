@@ -1,0 +1,29 @@
+---
+- name: Update all servers
+  hosts: all
+  become: yes
+  tasks:
+    - name: Update CentOS servers
+      yum:
+        name: '*'
+        state: latest
+        update_cache: yes
+      when: ansible_os_family == "RedHat"
+
+    - name: Update Ubuntu servers
+      apt:
+        upgrade: dist
+        update_cache: yes
+        cache_valid_time: 3600
+      when: ansible_os_family == "Debian"
+
+    - name: Check if reboot is required (Ubuntu)
+      stat:
+        path: /var/run/reboot-required
+      register: reboot_required
+      when: ansible_os_family == "Debian"
+
+    - name: Display reboot status
+      debug:
+        msg: "Reboot required: {{ reboot_required.stat.exists | default(false) }}"
+      when: ansible_os_family == "Debian"

@@ -1,0 +1,21 @@
+---
+- name: Upgrade Python 2.6 to 2.7 on CentOS 6 servers
+  hosts: centos6
+  gather_facts: no
+  tasks:
+    - name: Install Python 2.7 and dependencies using raw command
+      raw: |
+        if ! command -v python2.7 &> /dev/null; then
+          yum install -y centos-release-scl
+          yum install -y python27 python27-python-pip
+          ln -sf /opt/rh/python27/root/usr/bin/python2.7 /usr/bin/python2.7
+        fi
+      register: python_install
+
+    - name: Display installation result
+      raw: python2.7 --version
+      register: python_version
+
+    - name: Show Python version
+      debug:
+        var: python_version.stdout_lines

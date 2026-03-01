@@ -1,0 +1,4 @@
+---
+package_manager: yum
+python_version: 2.7
+epel_repo_url: "https://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm"

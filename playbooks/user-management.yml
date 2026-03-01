@@ -1,0 +1,32 @@
+---
+- name: Manage users across all servers
+  hosts: all
+  become: yes
+  tasks:
+    - name: Create admin users
+      user:
+        name: "{{ item.username }}"
+        state: present
+        groups: wheel
+        shell: /bin/bash
+        createhome: yes
+      loop: "{{ admin_users }}"
+      when: ansible_os_family == "RedHat"
+
+    - name: Create admin users (Ubuntu)
+      user:
+        name: "{{ item.username }}"
+        state: present
+        groups: sudo
+        shell: /bin/bash
+        createhome: yes
+      loop: "{{ admin_users }}"
+      when: ansible_os_family == "Debian"
+
+    - name: Add SSH keys for admin users
+      authorized_key:
+        user: "{{ item.username }}"
+        key: "{{ item.ssh_key }}"
+        state: present
+      loop: "{{ admin_users }}"
+      when: item.ssh_key is defined

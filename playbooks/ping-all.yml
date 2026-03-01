@@ -1,0 +1,11 @@
+---
+- name: Test connectivity to all servers
+  hosts: all
+  gather_facts: no
+  tasks:
+    - name: Ping all servers
+      ping:
+
+    - name: Display server information
+      debug:
+        msg: "{{ inventory_hostname }} is reachable"

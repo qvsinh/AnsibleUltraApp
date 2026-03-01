@@ -1,0 +1,31 @@
+---
+- name: Install common packages on all servers
+  hosts: all
+  become: yes
+  tasks:
+    - name: Install common packages on CentOS
+      yum:
+        name:
+          - vim
+          - wget
+          - curl
+          - git
+          - htop
+          - net-tools
+          - bind-utils
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Install common packages on Ubuntu
+      apt:
+        name:
+          - vim
+          - wget
+          - curl
+          - git
+          - htop
+          - net-tools
+          - dnsutils
+        state: present
+        update_cache: yes
+      when: ansible_os_family == "Debian"
