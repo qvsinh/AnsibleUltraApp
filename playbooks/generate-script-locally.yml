@@ -1,0 +1,21 @@
+---
+- name: Generate bash script from template for verification
+  hosts: localhost
+  connection: local
+  gather_facts: no
+  vars_files:
+    - ../group_vars/ultra_ubuntu24.yml
+  
+  tasks:
+    - name: Generate script from template
+      template:
+        src: ../scripts/ubuntu/ready/1.install-services.sh.j2
+        dest: ../scripts/ubuntu/ready/1.install-services-generated.sh
+        mode: '0755'
+      
+    - name: Display success message
+      debug:
+        msg: 
+          - "✅ Script generated successfully!"
+          - "Location: scripts/ubuntu/ready/1.install-services-generated.sh"
+          - "You can now review the generated script with all variables replaced"

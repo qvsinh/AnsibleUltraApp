@@ -1,0 +1,87 @@
+---
+- name: Setup SSH public keys for users
+  hosts: "{{ target_hosts | default('ultra_ubuntu24') }}"
+  remote_user: ubuntu
+  vars_files:
+    - "{{ playbook_dir }}/../group_vars/ultra_ubuntu24/ssh_keys.yml"
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    # Define users and their SSH public keys
+    # Can be overridden via command line or group_vars
+    ssh_users:
+      - username: www
+        ssh_keys:
+          - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCbAQqcK8ZIi50S58DifhXfV2bSXZ63vivwja5B8RD6pPmpxEX7iMOfWRDp2/xMjK0b21Dunb60x/aa6fi5460FC47qaeuh7NGDbE9kHdSR0P1WH0EmHFwvOzcMzzM6f9Mg+WoDbe5rDBO3rPilWZIk6DsU9wcFoN0vw/T1AJNkSmC5GYvFwyeZNoyYGOgILCh5tyn/VeCGFHyeVHV+SZi5tkNiB3kP6xUAeEII2nQbu39Vg2RWqjynAYcHOAd26rGu4aFLq9nH2lIwfczTgjo6IpbUr9bs7Ty+x9w8RLwaXW1h8DDY0Dkw9KQfaGv9LbcsyvN+f4fN0szmOY1st4B7 Tower369Tokyo"
+    
+    # Optional: Create users if they don't exist
+    create_users_if_missing: false
+    
+    # Optional: Set default shell for new users
+    default_shell: /bin/bash
+  
+  tasks:
+    - name: Display target users
+      debug:
+        msg: "Setting up SSH keys for users: {{ ssh_users | map(attribute='username') | list }}"
+    
+    - name: Check if users exist
+      getent:
+        database: passwd
+        key: "{{ item.username }}"
+      register: user_check
+      failed_when: false
+      loop: "{{ ssh_users }}"
+      loop_control:
+        label: "{{ item.username }}"
+    
+    - name: Create users if they don't exist (optional)
+      user:
+        name: "{{ item.item.username }}"
+        shell: "{{ default_shell }}"
+        create_home: yes
+        state: present
+      when: 
+        - create_users_if_missing | bool
+        - item.failed | default(false)
+      loop: "{{ user_check.results }}"
+      loop_control:
+        label: "{{ item.item.username }}"
+    
+    - name: Ensure .ssh directory exists for each user
+      file:
+        path: "/home/{{ item.username }}/.ssh"
+        state: directory
+        owner: "{{ item.username }}"
+        group: "{{ item.username }}"
+        mode: '0700'
+      loop: "{{ ssh_users }}"
+      loop_control:
+        label: "{{ item.username }}"
+    
+    - name: Set authorized_keys for each user
+      authorized_key:
+        user: "{{ item.0.username }}"
+        key: "{{ item.1 }}"
+        state: present
+        exclusive: no
+      loop: "{{ ssh_users | subelements('ssh_keys') }}"
+      loop_control:
+        label: "{{ item.0.username }} - key {{ item.1[:50] }}..."
+    
+    - name: Set correct permissions on authorized_keys
+      file:
+        path: "/home/{{ item.username }}/.ssh/authorized_keys"
+        owner: "{{ item.username }}"
+        group: "{{ item.username }}"
+        mode: '0600'
+      loop: "{{ ssh_users }}"
+      loop_control:
+        label: "{{ item.username }}"
+    
+    - name: Display completion message
+      debug:
+        msg: 
+          - "✅ SSH keys setup completed successfully!"
+          - "Users configured: {{ ssh_users | map(attribute='username') | list | join(', ') }}"

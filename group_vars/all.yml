@@ -7,8 +7,5 @@ dns_servers:
   - 8.8.8.8
   - 8.8.4.4
 
-timezone: "America/New_York"
+timezone: "UTC"
 
-admin_users:
-  - username: admin
-    ssh_key: "ssh-rsa AAAAB3... your-key-here"

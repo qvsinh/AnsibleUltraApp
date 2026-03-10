@@ -1,5 +1,0 @@
----
-package_manager: yum
-python_version: 3.6
-epel_repo_url: "https://dl.fedoraproject.org/pub/epel/epel-release-latest-6.noarch.rpm"
-ansible_python_interpreter: /usr/bin/python3

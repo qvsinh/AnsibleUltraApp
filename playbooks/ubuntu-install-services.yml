@@ -1,0 +1,568 @@
+---
+- name: Install services on Ubuntu 24.04 (nginx, php, mysql, vsftpd, supervisor)
+  hosts: ultra_ubuntu24
+  become: yes
+  vars:
+    # Configuration variables
+    ubuntu_version: "24.04"
+    swap_memory: 2048  # Fallback value, will be auto-calculated based on RAM
+    php_default_version: "8.3"
+    sudo_user: www
+    sudo_password: sux
+    db_password_root: pdb8wE3q77SA3Utq7nvmp3A26
+    db_username: udbroot
+    db_password: pdb8wE3q77SA3Utq7nvmp3A
+    db_username_cli: cli
+    db_password_cli: pdbJIptj1EFQT5pnjTfHBeF
+    php_opcache_enable: 0
+    php_error_reporting: "E_ALL & ~E_DEPRECATED & ~E_STRICT"
+    php_display_errors: "On"
+    php_memory_limit: "256M"
+    php_upload_max_filesize: "1024M"
+    php_post_max_size: "1024M"
+    php_max_execution_time: 60
+    php_max_input_time: 60
+    php_opcache_interned_strings_buffer: 64
+    php_opcache_memory_consumption: 128
+    php_opcache_max_accelerated_files: 65407
+    php_opcache_revalidate_freq: 300
+    php_opcache_validate_timestamps: 1
+    
+  tasks:
+    - name: Check OS version
+      assert:
+        that:
+          - ansible_distribution == "Ubuntu"
+          - ansible_distribution_version == ubuntu_version
+        fail_msg: "This playbook requires Ubuntu {{ ubuntu_version }} LTS"
+        success_msg: "Ubuntu version is OK"
+
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Upgrade all packages
+      apt:
+        upgrade: dist
+        
+    - name: Add ondrej/php PPA
+      apt_repository:
+        repo: ppa:ondrej/php
+        state: present
+        
+    - name: Add ondrej/nginx PPA
+      apt_repository:
+        repo: ppa:ondrej/nginx
+        state: present
+        
+    - name: Update apt cache after adding PPAs
+      apt:
+        update_cache: yes
+
+    - name: Install base packages
+      apt:
+        name:
+          - apt-utils
+          - ca-certificates
+          - apt-transport-https
+          - software-properties-common
+          - build-essential
+          - zlib1g-dev
+          - openssl
+          - curl
+          - gnupg
+          - git
+          - zsh
+          - wget
+          - rpl
+          - zip
+          - unzip
+          - plocate
+          - apache2-utils
+          - tmux
+          - expect
+          - inxi
+          - vim
+          - nano
+          - python3
+          - python3-pip
+          - net-tools
+          - whois
+          - iputils-ping
+          - libnginx-mod-http-cache-purge
+          - mysql-client
+          - quota
+          - quotatool
+          - acl
+          - tree
+          - htop
+          - btop
+        state: present
+        install_recommends: no
+
+    - name: Get current RAM in MB
+      shell: free -m | awk '/^Mem:/{print $2}'
+      register: total_ram_mb
+      changed_when: false
+
+    - name: Calculate optimal swap size
+      set_fact:
+        calculated_swap_mb: >
+          {%- if total_ram_mb.stdout|int <= 2048 -%}
+          {{ total_ram_mb.stdout|int * 2 }}
+          {%- elif total_ram_mb.stdout|int <= 8192 -%}
+          {{ total_ram_mb.stdout|int }}
+          {%- else -%}
+          {{ swap_memory }}
+          {%- endif -%}
+
+    - name: Display swap configuration
+      debug:
+        msg:
+          - "Detected RAM: {{ total_ram_mb.stdout }}MB"
+          - "Calculated swap size: {{ calculated_swap_mb }}MB"
+
+    - name: Check if swap file exists
+      stat:
+        path: /var/swapFile
+      register: swap_file_stat
+
+    - name: Create swap file
+      command: dd if=/dev/zero of=/var/swapFile bs=1M count={{ calculated_swap_mb }}
+      when: not swap_file_stat.stat.exists
+
+    - name: Set swap file permissions
+      file:
+        path: /var/swapFile
+        mode: '0600'
+      when: not swap_file_stat.stat.exists
+
+    - name: Make swap
+      command: mkswap /var/swapFile
+      when: not swap_file_stat.stat.exists
+
+    - name: Enable swap
+      command: swapon /var/swapFile
+      when: not swap_file_stat.stat.exists
+
+    - name: Add swap to fstab
+      lineinfile:
+        path: /etc/fstab
+        line: '/var/swapFile none swap sw 0 0'
+        state: present
+
+    - name: Update PAM auth
+      command: pam-auth-update --package
+
+    - name: Remount root as read-write
+      command: mount -o remount,rw /
+
+    - name: Set shadow file permissions
+      file:
+        path: /etc/shadow
+        mode: '0640'
+
+    - name: Create www user
+      user:
+        name: "{{ sudo_user }}"
+        shell: /bin/bash
+        create_home: yes
+        state: present
+
+    - name: Set www user password
+      user:
+        name: "{{ sudo_user }}"
+        password: "{{ sudo_password | password_hash('sha512') }}"
+        update_password: always
+
+    - name: Add www user to sudo group
+      user:
+        name: "{{ sudo_user }}"
+        groups: sudo
+        append: yes
+
+    - name: Add www-data to www group
+      user:
+        name: www-data
+        groups: www
+        append: yes
+
+    - name: Install Supervisor
+      apt:
+        name: supervisor
+        state: present
+
+    - name: Start and enable Supervisor
+      systemd:
+        name: supervisor
+        state: restarted
+        enabled: yes
+
+    - name: Install nginx
+      apt:
+        name: nginx
+        state: present
+
+    - name: Create websites directory
+      file:
+        path: /var/www/websites
+        state: directory
+        owner: www-data
+        group: www
+        mode: '0755'
+
+    - name: Start and enable nginx
+      systemd:
+        name: nginx
+        state: started
+        enabled: yes
+
+    - name: Install Let's Encrypt certbot
+      apt:
+        name:
+          - certbot
+          - python3-certbot-nginx
+        state: present
+
+    # PHP 7.4
+    - name: Install PHP 7.4 and extensions
+      apt:
+        name:
+          - php7.4-fpm
+          - php7.4-common
+          - php7.4-curl
+          - php7.4-bcmath
+          - php7.4-mbstring
+          - php7.4-tokenizer
+          - php7.4-mysql
+          - php7.4-sqlite3
+          - php7.4-pgsql
+          - php7.4-redis
+          - php7.4-memcached
+          - php7.4-json
+          - php7.4-zip
+          - php7.4-xml
+          - php7.4-soap
+          - php7.4-gd
+          - php7.4-imagick
+          - php7.4-fileinfo
+          - php7.4-imap
+          - php7.4-cli
+          - php7.4-opcache
+          - php7.4-intl
+          - php7.4-dom
+        state: present
+
+    - name: Configure PHP 7.4
+      copy:
+        dest: /etc/php/7.4/fpm/conf.d/www.ini
+        content: |
+          memory_limit = {{ php_memory_limit }}
+          upload_max_filesize = {{ php_upload_max_filesize }}
+          post_max_size = {{ php_post_max_size }}
+          max_execution_time = {{ php_max_execution_time }}
+          max_input_time = {{ php_max_input_time }}
+          error_reporting = {{ php_error_reporting }}
+          display_errors = {{ php_display_errors }}
+          opcache.enable={{ php_opcache_enable }}
+          opcache.memory_consumption={{ php_opcache_memory_consumption }}
+          opcache.interned_strings_buffer={{ php_opcache_interned_strings_buffer }}
+          opcache.revalidate_freq={{ php_opcache_revalidate_freq }}
+          opcache.validate_timestamps={{ php_opcache_validate_timestamps }}
+          opcache.max_accelerated_files={{ php_opcache_max_accelerated_files }}
+          opcache.save_comments=1
+          opcache.fast_shutdown=0
+
+    - name: Restart PHP 7.4-FPM
+      systemd:
+        name: php7.4-fpm
+        state: restarted
+
+    # PHP 8.1
+    - name: Install PHP 8.1 and extensions
+      apt:
+        name:
+          - php8.1-fpm
+          - php8.1-common
+          - php8.1-curl
+          - php8.1-bcmath
+          - php8.1-mbstring
+          - php8.1-tokenizer
+          - php8.1-mysql
+          - php8.1-sqlite3
+          - php8.1-pgsql
+          - php8.1-redis
+          - php8.1-zip
+          - php8.1-xml
+          - php8.1-soap
+          - php8.1-gd
+          - php8.1-imagick
+          - php8.1-fileinfo
+          - php8.1-imap
+          - php8.1-cli
+          - php8.1-opcache
+          - php8.1-intl
+          - php8.1-readline
+          - php8.1-dom
+          - php8.1-ldap
+        state: present
+
+    - name: Configure PHP 8.1
+      copy:
+        dest: /etc/php/8.1/fpm/conf.d/www.ini
+        content: |
+          memory_limit = {{ php_memory_limit }}
+          upload_max_filesize = {{ php_upload_max_filesize }}
+          post_max_size = {{ php_post_max_size }}
+          max_execution_time = {{ php_max_execution_time }}
+          max_input_time = {{ php_max_input_time }}
+          error_reporting = {{ php_error_reporting }}
+          display_errors = {{ php_display_errors }}
+          opcache.enable={{ php_opcache_enable }}
+          opcache.memory_consumption={{ php_opcache_memory_consumption }}
+          opcache.interned_strings_buffer={{ php_opcache_interned_strings_buffer }}
+          opcache.revalidate_freq={{ php_opcache_revalidate_freq }}
+          opcache.validate_timestamps={{ php_opcache_validate_timestamps }}
+          opcache.max_accelerated_files={{ php_opcache_max_accelerated_files }}
+          opcache.save_comments=1
+          opcache.fast_shutdown=0
+
+    - name: Restart PHP 8.1-FPM
+      systemd:
+        name: php8.1-fpm
+        state: restarted
+
+    # PHP 8.3
+    - name: Install PHP 8.3 and extensions
+      apt:
+        name:
+          - php8.3-fpm
+          - php8.3-common
+          - php8.3-curl
+          - php8.3-bcmath
+          - php8.3-mbstring
+          - php8.3-tokenizer
+          - php8.3-mysql
+          - php8.3-sqlite3
+          - php8.3-pgsql
+          - php8.3-redis
+          - php8.3-zip
+          - php8.3-xml
+          - php8.3-soap
+          - php8.3-gd
+          - php8.3-imagick
+          - php8.3-fileinfo
+          - php8.3-imap
+          - php8.3-cli
+          - php8.3-opcache
+          - php8.3-intl
+          - php8.3-readline
+          - php8.3-dom
+        state: present
+
+    - name: Configure PHP 8.3
+      copy:
+        dest: /etc/php/8.3/fpm/conf.d/www.ini
+        content: |
+          memory_limit = {{ php_memory_limit }}
+          upload_max_filesize = {{ php_upload_max_filesize }}
+          post_max_size = {{ php_post_max_size }}
+          max_execution_time = {{ php_max_execution_time }}
+          max_input_time = {{ php_max_input_time }}
+          error_reporting = {{ php_error_reporting }}
+          display_errors = {{ php_display_errors }}
+          opcache.enable={{ php_opcache_enable }}
+          opcache.memory_consumption={{ php_opcache_memory_consumption }}
+          opcache.interned_strings_buffer={{ php_opcache_interned_strings_buffer }}
+          opcache.revalidate_freq={{ php_opcache_revalidate_freq }}
+          opcache.validate_timestamps={{ php_opcache_validate_timestamps }}
+          opcache.max_accelerated_files={{ php_opcache_max_accelerated_files }}
+          opcache.save_comments=1
+          opcache.fast_shutdown=0
+
+    - name: Restart PHP 8.3-FPM
+      systemd:
+        name: php8.3-fpm
+        state: restarted
+
+    # PHP 8.5
+    - name: Install PHP 8.5 and extensions
+      apt:
+        name:
+          - php8.5-fpm
+          - php8.5-common
+          - php8.5-curl
+          - php8.5-bcmath
+          - php8.5-mbstring
+          - php8.5-tokenizer
+          - php8.5-mysql
+          - php8.5-sqlite3
+          - php8.5-pgsql
+          - php8.5-redis
+          - php8.5-zip
+          - php8.5-xml
+          - php8.5-soap
+          - php8.5-gd
+          - php8.5-imagick
+          - php8.5-fileinfo
+          - php8.5-imap
+          - php8.5-cli
+          - php8.5-intl
+          - php8.5-readline
+          - php8.5-dom
+        state: present
+        install_recommends: no
+
+    - name: Configure PHP 8.5
+      copy:
+        dest: /etc/php/8.5/fpm/conf.d/www.ini
+        content: |
+          memory_limit = {{ php_memory_limit }}
+          upload_max_filesize = {{ php_upload_max_filesize }}
+          post_max_size = {{ php_post_max_size }}
+          max_execution_time = {{ php_max_execution_time }}
+          max_input_time = {{ php_max_input_time }}
+          error_reporting = {{ php_error_reporting }}
+          display_errors = {{ php_display_errors }}
+          opcache.enable={{ php_opcache_enable }}
+          opcache.memory_consumption={{ php_opcache_memory_consumption }}
+          opcache.interned_strings_buffer={{ php_opcache_interned_strings_buffer }}
+          opcache.revalidate_freq={{ php_opcache_revalidate_freq }}
+          opcache.validate_timestamps={{ php_opcache_validate_timestamps }}
+          opcache.max_accelerated_files={{ php_opcache_max_accelerated_files }}
+          opcache.save_comments=1
+          opcache.fast_shutdown=0
+
+    - name: Restart PHP 8.5-FPM
+      systemd:
+        name: php8.5-fpm
+        state: restarted
+
+    - name: Set default PHP CLI version
+      alternatives:
+        name: php
+        path: "/usr/bin/php{{ php_default_version }}"
+
+    - name: Download Composer installer
+      get_url:
+        url: https://getcomposer.org/installer
+        dest: /tmp/composer-setup.php
+
+    - name: Install Composer
+      command: php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
+      args:
+        creates: /usr/local/bin/composer
+
+    - name: Remove Composer installer
+      file:
+        path: /tmp/composer-setup.php
+        state: absent
+
+    - name: Configure Composer packagist
+      command: composer config --global repo.packagist composer https://packagist.org --no-interaction
+      become_user: "{{ sudo_user }}"
+
+    - name: Install MySQL server
+      apt:
+        name: mysql-server
+        state: present
+
+    - name: Secure MySQL installation
+      expect:
+        command: mysql_secure_installation
+        responses:
+          'Press y\|Y for Yes, any other key for No:': 'n'
+          'New password:': '{{ db_password_root }}'
+          'Re-enter new password:': '{{ db_password_root }}'
+          'Remove anonymous users.*': 'y'
+          'Disallow root login remotely.*': 'y'
+          'Remove test database.*': 'y'
+          'Reload privilege tables.*': 'y'
+        timeout: 30
+      ignore_errors: yes
+
+    - name: Create MySQL database users
+      mysql_user:
+        login_user: root
+        login_password: "{{ db_password_root }}"
+        name: "{{ item.name }}"
+        password: "{{ item.password }}"
+        host: "{{ item.host }}"
+        priv: '*.*:ALL,GRANT'
+        state: present
+      loop:
+        - { name: "{{ db_username }}", password: "{{ db_password }}", host: 'localhost' }
+        - { name: "{{ db_username_cli }}", password: "{{ db_password_cli }}", host: '%' }
+      ignore_errors: yes
+
+    - name: Install vsftpd
+      apt:
+        name: vsftpd
+        state: present
+
+    - name: Configure vsftpd
+      copy:
+        dest: /etc/vsftpd.conf
+        content: |
+          listen=No
+          listen_port=21
+          listen_ipv6=Yes
+          anonymous_enable=NO
+          local_enable=YES
+          write_enable=YES
+          dirmessage_enable=YES
+          use_localtime=YES
+          xferlog_enable=YES
+          connect_from_port_20=YES
+          ftpd_banner=Welcome to Ultra-Domain FTP.
+          chroot_local_user=YES
+          allow_writeable_chroot=YES
+          secure_chroot_dir=/var/run/vsftpd/empty
+          pam_service_name=vsftpd
+          rsa_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+          rsa_private_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+          ssl_enable=NO
+
+    - name: Start and enable vsftpd
+      systemd:
+        name: vsftpd
+        state: restarted
+        enabled: yes
+
+    - name: Configure systemd user service limits
+      lineinfile:
+        path: /usr/lib/systemd/system/user@.service
+        line: "{{ item }}"
+        state: present
+      loop:
+        - 'DefaultStartLimitIntervalSec=1s'
+        - 'DefaultStartLimitBurst=50'
+        - 'StartLimitBurst=0'
+
+    - name: Reload systemd daemon
+      systemd:
+        daemon_reload: yes
+
+    - name: Create cron tasks
+      cron:
+        name: "{{ item.name }}"
+        minute: "{{ item.minute }}"
+        hour: "{{ item.hour }}"
+        job: "{{ item.job }}"
+        user: root
+      loop:
+        - { name: 'Certbot renewal', minute: '10', hour: '3', job: 'certbot renew --nginx --non-interactive --post-hook "systemctl reload nginx"' }
+        - { name: 'Clear cache and swap', minute: '20', hour: '3', job: 'echo 3 > /proc/sys/vm/drop_caches && swapoff -a && swapon -a' }
+
+    - name: Final nginx restart
+      systemd:
+        name: nginx
+        state: restarted
+
+    - name: Display installation summary
+      debug:
+        msg:
+          - "***********************************************************"
+          - "                    SETUP COMPLETE"
+          - "***********************************************************"

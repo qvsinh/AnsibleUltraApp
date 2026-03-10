@@ -1,0 +1,5 @@
+---
+package_manager: apt
+python_version: 3
+ansible_user: ubuntu
+ansible_ssh_private_key_file: /home/sin/Documents/invisible/ssh/DNK/Tower369.pem

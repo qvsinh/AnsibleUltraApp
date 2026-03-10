@@ -1,0 +1,41 @@
+---
+package_manager: apt
+python_version: 3
+ansible_python_interpreter: /usr/bin/python3
+ansible_user: ubuntu
+ansible_ssh_private_key_file: /home/sin/Documents/invisible/ssh/DNK/Tower369Tokyo.pem
+script_template: "{{ playbook_dir }}/../scripts/ubuntu/ready/1.install-services.sh.j2"
+remote_script_dir: "/home/{{ ansible_user }}/ansible_script"
+remote_script_path: "{{ remote_script_dir }}/install-services.sh"
+
+# Ubuntu 24.04 Server Configuration
+ubuntu_version: "24.04"
+swap_memory: 2048  # Fallback value, will be auto-calculated based on RAM
+
+# PHP Configuration
+php_default_version: "8.3"
+php_error_reporting: "E_ALL & ~E_DEPRECATED & ~E_STRICT"
+php_display_errors: "On"
+php_memory_limit: "256M"
+php_upload_max_filesize: "1024M"
+php_post_max_size: "1024M"
+php_max_execution_time: 60
+php_max_input_time: 60
+php_opcache_enable: 0
+php_opcache_interned_strings_buffer: 64
+php_opcache_memory_consumption: 128
+php_opcache_max_accelerated_files: 65407
+php_opcache_revalidate_freq: 300
+php_opcache_validate_timestamps: 1
+
+# User Configuration
+sudo_user: www
+sudo_password: sux
+
+# Database Configuration
+db_username: udbroot
+db_password: pdb3dgymfqoIyOvq2jzFrWwtU
+db_password_root: pdbkvbX8H9DV5YS2G52gATaRU26
+db_username_cli: cli
+db_password_cli: pdbiz0U2U83o08JVuoyf0UwHg
+

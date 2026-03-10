@@ -1,0 +1,65 @@
+---
+- name: Install services on Ubuntu 24.04 using script
+  hosts: ultra_ubuntu24
+  remote_user: ubuntu
+  become: yes
+  gather_facts: yes
+  vars_files:
+    - "{{ playbook_dir }}/../group_vars/ultra_ubuntu24.yml"
+  tasks:
+    - name: Check if script template exists locally
+      stat:
+        path: "{{ script_template }}"
+      delegate_to: localhost
+      become: no
+      register: script_stat
+      
+    - name: Fail if script template doesn't exist
+      fail:
+        msg: "Script template not found at {{ script_template }}"
+      when: not script_stat.stat.exists
+
+    - name: Create ansible_script directory in user home
+      file:
+        path: "{{ remote_script_dir }}"
+        state: directory
+        mode: '0700'
+        owner: "{{ ansible_user }}"
+      become: yes
+
+    - name: Generate installation script from template with variables
+      template:
+        src: "{{ script_template }}"
+        dest: "{{ remote_script_path }}"
+        mode: '0700'
+        owner: "{{ ansible_user }}"
+      become: yes
+
+    - name: Run installation script
+      shell: "{{ remote_script_path }}"
+      args:
+        executable: /bin/bash
+      register: install_output
+      async: 3600  # 1 hour timeout
+      poll: 30     # Check every 30 seconds
+      become: yes
+
+    - name: Display installation output
+      debug:
+        var: install_output.stdout_lines
+
+    - name: Remove installation script
+      file:
+        path: "{{ remote_script_path }}"
+        state: absent
+      become: yes
+
+    - name: Remove ansible_script directory
+      file:
+        path: "{{ remote_script_dir }}"
+        state: absent
+      become: yes
+
+    - name: Installation complete
+      debug:
+        msg: "Services installation completed successfully!"

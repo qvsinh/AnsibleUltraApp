@@ -1,0 +1,20 @@
+---
+# SSH Keys Configuration
+# Define users and their SSH public keys here
+ansible_user: ubuntu
+ansible_ssh_private_key_file: /home/sin/Documents/invisible/ssh/DNK/Tower369Tokyo.pem
+ssh_users:
+  - username: www
+    ssh_keys:
+      - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCbAQqcK8ZIi50S58DifhXfV2bSXZ63vivwja5B8RD6pPmpxEX7iMOfWRDp2/xMjK0b21Dunb60x/aa6fi5460FC47qaeuh7NGDbE9kHdSR0P1WH0EmHFwvOzcMzzM6f9Mg+WoDbe5rDBO3rPilWZIk6DsU9wcFoN0vw/T1AJNkSmC5GYvFwyeZNoyYGOgILCh5tyn/VeCGFHyeVHV+SZi5tkNiB3kP6xUAeEII2nQbu39Vg2RWqjynAYcHOAd26rGu4aFLq9nH2lIwfczTgjo6IpbUr9bs7Ty+x9w8RLwaXW1h8DDY0Dkw9KQfaGv9LbcsyvN+f4fN0szmOY1st4B7 Tower369Tokyo"
+
+  # Add more users as needed
+  # - username: admin
+  #   ssh_keys:
+  #     - "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC... admin-key"
+
+# Create users if they don't exist
+create_users_if_missing: false
+
+# Default shell for new users
+default_shell: /bin/bash
